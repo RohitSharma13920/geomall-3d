@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeoMall 3D — Global 3D City Navigation & Shopping</title>
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <!-- Real Email OTP Authentication Screen -->
+  <div id="auth-screen" class="auth-wrapper">
+    <div class="auth-card">
+      <div class="brand-header">
+        <div class="auth-logo-wrap">
+          <img src="assets/logo.png" alt="GeoMall Logo" class="auth-logo-img" />
+        </div>
+        <span class="brand-badge">Verified Access Only</span>
+        <h1>GeoMall 3D</h1>
+        <p>Apne asli email se OTP verify karke Live 3D City Map mein pravesh karein</p>
+      </div>
+
+      <form id="step-email-form">
+        <div class="form-group">
+          <label for="full-name">Full Name</label>
+          <input type="text" id="full-name" placeholder="Apna naam likhein" required />
+        </div>
+        <div class="form-group">
+          <label for="email-input">Email Address</label>
+          <input type="email" id="email-input" placeholder="you@gmail.com" required />
+        </div>
+        <button type="submit" id="send-otp-btn" class="btn btn-primary">Send Verification OTP</button>
+      </form>
+
+      <form id="step-otp-form" class="hidden">
+        <div class="form-group">
+          <label for="otp-input">6-Digit OTP (<span id="otp-target-email"></span>)</label>
+          <input type="text" id="otp-input" class="otp-input" maxlength="6" placeholder="000000" required />
+        </div>
+        <button type="submit" id="verify-otp-btn" class="btn btn-primary">Verify & Enter 3D Mall</button>
+        <button type="button" class="btn btn-secondary" onclick="resetToEmailStep()">← Change Email</button>
+      </form>
+
+      <div id="auth-status" class="status-msg"></div>
+    </div>
+  </div>
+
+  <!-- Authenticated Main 3D City Map App -->
+  <div id="main-app" class="app-shell hidden">
+    <header class="top-nav">
+      <div class="nav-left">
+        <img src="assets/logo.png" alt="GeoMall Logo" class="nav-logo-img" />
+        <span class="nav-title">GeoMall 3D</span>
+        <span id="current-city-badge" class="nav-subtitle">India • Live Search</span>
+      </div>
+
+      <div class="nav-actions">
+        <button class="btn-view-toggle" onclick="useMyRealGPS()">📍 My GPS</button>
+        <button class="btn-view-toggle" onclick="openAddHubModal()">+ Add Custom Hub</button>
+        <button class="btn-cart" onclick="toggleCartDrawer()">
+          🛒 Cart (<span id="cart-count">0</span>)
+        </button>
+        <div class="user-pill">
+          <span class="verified-dot"></span>
+          <span id="nav-user-name">Verified User</span>
+          <button class="btn-logout" onclick="logoutUser()">Logout</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="viewport-container" class="map-viewport">
+      <div id="real-3d-map"></div>
+
+      <!-- Left HUD: Global City & Hub Search -->
+      <aside class="city-sidebar">
+        <div class="sidebar-header">
+          <h3>Explore Any City Live</h3>
+          <p>Delhi, Mumbai, Shimla, Jaipur ya koi bhi shehar search karein</p>
+          <form id="city-search-form" class="search-form-row" onsubmit="searchGlobalCity(event)">
+            <input type="text" id="hub-search" class="search-box" placeholder="Type city (e.g. New Delhi) & press Enter" />
+            <button type="submit" class="btn-search-go">Go</button>
+          </form>
+          <div class="quick-cities">
+            <button type="button" onclick="jumpToCity('New Delhi')">New Delhi</button>
+            <button type="button" onclick="jumpToCity('Mumbai')">Mumbai</button>
+            <button type="button" onclick="jumpToCity('Shimla')">Shimla</button>
+            <button type="button" onclick="jumpToCity('Chandigarh')">Chandigarh</button>
+          </div>
+        </div>
+        <div id="places-list" class="places-list"></div>
+      </aside>
+
+      <!-- Live Delivery Tracker Banner -->
+      <div id="delivery-banner" class="delivery-banner hidden">
+        <div class="rider-pulse">🛵</div>
+        <div class="delivery-info">
+          <strong id="delivery-status-title">Rider Assigned — On the Way!</strong>
+          <span id="delivery-status-sub">Live GPS route active on map</span>
+        </div>
+      </div>
+
+      <!-- Bottom Controls Hint -->
+      <div class="controls-hint">
+        Left-Drag: Pan • Right-Drag / Ctrl+Drag: 3D Tilt • Scroll: Zoom • Search Any City Above
+      </div>
+
+      <!-- Right Hub Drawer (Storefront & Products) -->
+      <section id="hub-drawer" class="hub-drawer hidden">
+        <div class="drawer-header">
+          <div>
+            <span id="drawer-badge" class="hub-badge">MALL</span>
+            <h2 id="drawer-title">Hub Name</h2>
+            <p id="drawer-meta">1.8 km • 25 mins delivery</p>
+          </div>
+          <button class="btn-close-drawer" onclick="closeHubDrawer()">✕</button>
+        </div>
+        <p id="drawer-desc" class="drawer-desc"></p>
+        <div id="drawer-products" class="drawer-products"></div>
+      </section>
+
+      <!-- Shopping Cart & Order Checkout Drawer -->
+      <section id="cart-drawer" class="hub-drawer hidden">
+        <div class="drawer-header">
+          <div>
+            <span class="hub-badge">YOUR ORDER</span>
+            <h2>Shopping Cart</h2>
+            <p id="cart-hub-label">Instant 3D City Delivery</p>
+          </div>
+          <button class="btn-close-drawer" onclick="toggleCartDrawer()">✕</button>
+        </div>
+        <div id="cart-items-list" class="drawer-products"></div>
+        <div class="cart-footer">
+          <div class="cart-total-row">
+            <span>Total Payable</span>
+            <strong id="cart-total-amount">₹0</strong>
+          </div>
+          <button id="place-order-btn" class="btn btn-primary" onclick="placeLiveOrder()">Place Order & Track on Map</button>
+        </div>
+      </section>
+
+      <!-- Custom Hub Creation Modal -->
+      <div id="add-hub-modal" class="modal-backdrop hidden">
+        <div class="auth-card">
+          <div class="drawer-header">
+            <div>
+              <span class="brand-badge">CUSTOM LOCATION</span>
+              <h2>Add Your Own Mall / Store</h2>
+            </div>
+            <button class="btn-close-drawer" onclick="closeAddHubModal()">✕</button>
+          </div>
+          <form onsubmit="saveCustomHub(event)">
+            <div class="form-group">
+              <label>Mall / Restaurant Name</label>
+              <input type="text" id="custom-hub-name" placeholder="e.g. Select Citywalk Saket" required />
+            </div>
+            <div class="form-group">
+              <label>Type (mall / restaurant)</label>
+              <input type="text" id="custom-hub-type" value="mall" required />
+            </div>
+            <div class="form-group">
+              <label>Featured Item Name</label>
+              <input type="text" id="custom-item-name" placeholder="e.g. Signature Combo / Gadget" required />
+            </div>
+            <div class="form-group">
+              <label>Item Price (₹)</label>
+              <input type="number" id="custom-item-price" value="499" required />
+            </div>
+            <button type="submit" class="btn btn-primary">Pin on Current Map Center</button>
+          </form>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/map3d.js"></script>
+  <script src="js/auth.js"></script>
+</body>
+</html>
