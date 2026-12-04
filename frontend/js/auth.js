@@ -1,107 +1,63 @@
-let pendingEmail = "";
-
 function showAuthStatus(message, type = "info") {
   const box = document.getElementById("auth-status");
+  if (!box) return;
   box.textContent = message;
   box.className = `status-msg ${type}`;
 }
 
 function clearAuthStatus() {
   const box = document.getElementById("auth-status");
+  if (!box) return;
   box.textContent = "";
   box.className = "status-msg";
 }
 
-async function handleSendOTP(event) {
+function handleDirectLogin(event) {
   event.preventDefault();
   clearAuthStatus();
 
-  const fullName = document.getElementById("full-name").value.trim();
-  const email = document.getElementById("email-input").value.trim();
-  const sendBtn = document.getElementById("send-otp-btn");
+  const fullNameInput = document.getElementById("full-name");
+  const emailInput = document.getElementById("email-input");
 
-  if (!email) {
-    showAuthStatus("Kripya apna sahi email address dalein.", "error");
+  const fullName = fullNameInput ? fullNameInput.value.trim() : "";
+  const email = emailInput ? emailInput.value.trim() : "";
+
+  if (!fullName) {
+    showAuthStatus("Kripya apna naam dalein.", "error");
     return;
   }
 
-  sendBtn.disabled = true;
-  sendBtn.textContent = "Asli OTP bheja ja raha hai...";
+  const user = {
+    full_name: fullName,
+    email: email || `${fullName.toLowerCase().replace(/\s+/g, ".")}@geomall.local`,
+    is_verified: true
+  };
 
-  try {
-    const response = await fetch(`${CONFIG.API_BASE_URL}/api/auth/send-otp`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, full_name: fullName || null })
-    });
+  localStorage.setItem("geomall_token", "direct-access-token");
+  localStorage.setItem("geomall_user", JSON.stringify(user));
 
-    const data = await response.json();
-    if (!response.ok) {
-      throw new Error(data.detail || "OTP bhejne mein samasya aayi.");
-    }
-
-    pendingEmail = email;
-    document.getElementById("step-email-form").classList.add("hidden");
-    document.getElementById("step-otp-form").classList.remove("hidden");
-    document.getElementById("otp-target-email").textContent = email;
-    showAuthStatus(data.message, "success");
-  } catch (err) {
-    showAuthStatus(err.message, "error");
-  } finally {
-    sendBtn.disabled = false;
-    sendBtn.textContent = "Send Verification OTP";
-  }
-}
-
-async function handleVerifyOTP(event) {
-  event.preventDefault();
-  clearAuthStatus();
-
-  const otpCode = document.getElementById("otp-input").value.trim();
-  const verifyBtn = document.getElementById("verify-otp-btn");
-
-  if (otpCode.length !== 6) {
-    showAuthStatus("Kripya inbox se 6-digit OTP code dalein.", "error");
-    return;
-  }
-
-  verifyBtn.disabled = true;
-  verifyBtn.textContent = "Verify ho raha hai...";
-
-  try {
-    const response = await fetch(`${CONFIG.API_BASE_URL}/api/auth/verify-otp`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: pendingEmail, otp_code: otpCode })
-    });
-
-    const data = await response.json();
-    if (!response.ok) {
-      throw new Error(data.detail || "OTP verify nahi ho paya.");
-    }
-
-    localStorage.setItem("geomall_token", data.access_token);
-    localStorage.setItem("geomall_user", JSON.stringify(data.user));
-    enterAuthenticatedApp(data.user);
-  } catch (err) {
-    showAuthStatus(err.message, "error");
-  } finally {
-    verifyBtn.disabled = false;
-    verifyBtn.textContent = "Verify & Enter 3D Mall";
-  }
+  enterAuthenticatedApp(user);
 }
 
 function resetToEmailStep() {
   clearAuthStatus();
-  document.getElementById("otp-input").value = "";
-  document.getElementById("step-otp-form").classList.add("hidden");
-  document.getElementById("step-email-form").classList.remove("hidden");
+  const otpStep = document.getElementById("step-otp-form");
+  const emailStep = document.getElementById("step-email-form");
+  if (otpStep) otpStep.classList.add("hidden");
+  if (emailStep) emailStep.classList.remove("hidden");
 }
 
 function enterAuthenticatedApp(user) {
-  document.getElementById("auth-screen").classList.add("hidden");
-  document.getElementById("main-app").classList.remove("hidden");
-  document.getElementById("nav-user-name").textContent = `${user.full_name} (${user.email})`;
+  const authScreen = document.getElementById("auth-screen");
+  const mainApp = document.getElementById("main-app");
+  const navUserName = document.getElementById("nav-user-name");
+
+  if (authScreen) authScreen.classList.add("hidden");
+  if (mainApp) mainApp.classList.remove("hidden");
+  if (navUserName) {
+    navUserName.textContent = user.email ? `${user.full_name} (${user.email})` : user.full_name;
+  }
+
   if (typeof init3DCityMap === "function") {
     init3DCityMap();
   }
@@ -113,28 +69,31 @@ function logoutUser() {
   location.reload();
 }
 
-async function checkExistingSession() {
-  const token = localStorage.getItem("geomall_token");
-  if (!token) return;
+function checkExistingSession() {
+  const savedUser = localStorage.getItem("geomall_user");
+  if (!savedUser) return;
 
   try {
-    const response = await fetch(`${CONFIG.API_BASE_URL}/api/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    if (!response.ok) {
-      localStorage.removeItem("geomall_token");
-      localStorage.removeItem("geomall_user");
-      return;
+    const user = JSON.parse(savedUser);
+    if (user && user.full_name) {
+      enterAuthenticatedApp(user);
     }
-    const user = await response.json();
-    enterAuthenticatedApp(user);
   } catch (_) {
-    // Backend offline hone par login screen par hi rahein
+    localStorage.removeItem("geomall_token");
+    localStorage.removeItem("geomall_user");
   }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  document.getElementById("step-email-form").addEventListener("submit", handleSendOTP);
-  document.getElementById("step-otp-form").addEventListener("submit", handleVerifyOTP);
+  const sendBtn = document.getElementById("send-otp-btn");
+  if (sendBtn) {
+    sendBtn.textContent = "Enter GeoMall 3D";
+  }
+
+  const emailForm = document.getElementById("step-email-form");
+  if (emailForm) {
+    emailForm.addEventListener("submit", handleDirectLogin);
+  }
+
   checkExistingSession();
 });
